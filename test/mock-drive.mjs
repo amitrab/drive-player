@@ -1,0 +1,45 @@
+// Minimal fake of the Drive v3 endpoints the app uses. Requires Bearer mock-token.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'media');
+const FOLDER = 'application/vnd.google-apps.folder';
+const files = {
+  f1: { id: 'f1', name: 'sample.mp4', mimeType: 'video/mp4', parent: 'root', file: 'sample.mp4' },
+  d1: { id: 'd1', name: 'Trips', mimeType: FOLDER, parent: 'root' },
+  f2: { id: 'f2', name: 'beach.mp4', mimeType: 'video/mp4', parent: 'd1', file: 'Trips/beach.mp4' },
+};
+export const log = [];
+const cors = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'Authorization, Range',
+  'Access-Control-Expose-Headers': 'Content-Range, Accept-Ranges, Content-Length',
+};
+http.createServer((req, res) => {
+  const u = new URL(req.url, 'http://x');
+  if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
+  log.push(`${req.method} ${u.pathname} range=${req.headers.range ?? '-'}`);
+  if (u.pathname === '/__log') { res.writeHead(200, cors); return res.end(log.join('\n')); }
+  if (req.headers.authorization !== 'Bearer mock-token') { res.writeHead(401, cors); return res.end('{}'); }
+  const m = u.pathname.match(/^\/drive\/v3\/files(?:\/([^/]+))?$/);
+  if (!m) { res.writeHead(404, cors); return res.end(); }
+  res.setHeader('Content-Type', 'application/json');
+  if (!m[1]) {
+    const q = u.searchParams.get('q') || '';
+    const parent = q.match(/'([^']+)' in parents/)?.[1];
+    const name = q.match(/name contains '([^']+)'/)?.[1];
+    const items = Object.values(files).filter((f) => (parent ? f.parent === parent : f.name.includes(name) && f.mimeType !== FOLDER));
+    res.writeHead(200, cors);
+    return res.end(JSON.stringify({ files: items.map(({ parent, file, ...f }) => ({ ...f, videoMediaMetadata: { durationMillis: '20000' } })) }));
+  }
+  const f = files[m[1]];
+  if (!f) { res.writeHead(404, cors); return res.end('{}'); }
+  if (u.searchParams.get('alt') !== 'media') { res.writeHead(200, cors); return res.end(JSON.stringify({ id: f.id, name: f.name, mimeType: f.mimeType })); }
+  const p = path.join(dir, f.file), size = fs.statSync(p).size;
+  const r = req.headers.range?.match(/bytes=(\d*)-(\d*)/);
+  const start = r && r[1] ? +r[1] : 0, end = r && r[2] ? Math.min(+r[2], size - 1) : size - 1;
+  res.writeHead(r ? 206 : 200, { ...cors, 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1, ...(r ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {}) });
+  fs.createReadStream(p, { start, end }).pipe(res);
+}).listen(8787, () => console.log('mock drive on :8787'));
