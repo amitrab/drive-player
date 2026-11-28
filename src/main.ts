@@ -1,6 +1,6 @@
 import { MOCK } from './config';
-import { currentToken, getToken, signIn, signOut } from './auth';
-import { ancestors, FOLDER, getFile, getVideos, list, type Crumb, type DriveItem } from './drive';
+import { currentToken, getToken, hadSignedIn, signIn, signOut, trySilent } from './auth';
+import { ancestors, FOLDER, getFile, getVideos, list, listSharedDrives, SHARED, type DriveItem, type Trail } from './drive';
 import { registerSW } from './sw-bridge';
 
 const app = document.getElementById('app')!;
@@ -47,7 +47,8 @@ async function onSignedIn() {
 
 function scheduleRefresh() {
   clearTimeout(refreshTimer);
-  refreshTimer = window.setTimeout(() => signIn().catch(() => renderAuth()), 50 * 60 * 1000);
+  // Best-effort silent renewal; if Google needs interaction the button flips back to "Sign in".
+  refreshTimer = window.setTimeout(async () => { await trySilent(); renderAuth(); }, 50 * 60 * 1000);
 }
 
 function showError(e: unknown) {
@@ -73,32 +74,52 @@ async function route() {
     if (kind === 'watch') return await watch(decodeURIComponent(arg));
     if (kind === 'opened') return await opened(arg.split(',').map(decodeURIComponent));
     if (kind === 'search') return await browse('root', decodeURIComponent(arg));
-    return await browse(kind === 'folder' ? decodeURIComponent(arg) : 'root');
+    if (kind === 'drives') return await drives();
+    if (kind === 'shared') return await browse(SHARED);
+    if (kind === 'folder') return await browse(decodeURIComponent(arg));
+    return home();
   } catch (e) { showError(e); }
 }
 
-function crumbs(chain: Crumb[], tail = ''): string {
-  const parts = [`<a href="#/">My Drive</a>`];
-  chain.forEach((c, i) => {
-    parts.push(i === chain.length - 1 && !tail ? `<span aria-current="page">${esc(c.name)}</span>` : `<a href="#/folder/${encodeURIComponent(c.id)}">${esc(c.name)}</a>`);
+const HOME_TRAIL: Trail = { rootName: 'Home', rootHref: '#/', chain: [] };
+
+function crumbs(trail: Trail, tail = ''): string {
+  const parts = [`<a href="${trail.rootHref}">${esc(trail.rootName)}</a>`];
+  trail.chain.forEach((c, i) => {
+    parts.push(i === trail.chain.length - 1 && !tail ? `<span aria-current="page">${esc(c.name)}</span>` : `<a href="#/folder/${encodeURIComponent(c.id)}">${esc(c.name)}</a>`);
   });
   if (tail) parts.push(`<span aria-current="page">${esc(tail)}</span>`);
-  if (!chain.length && !tail) parts[0] = '<span aria-current="page">My Drive</span>';
+  if (!trail.chain.length && !tail) parts[0] = `<span aria-current="page">${esc(trail.rootName)}</span>`;
   return `<nav class="crumbs" aria-label="Breadcrumb">${parts.join('<span class="sep">/</span>')}</nav>`;
+}
+
+function tile(href: string, icon: string, name: string) {
+  return `<a class="card" href="${href}"><div class="thumb">${icon}</div><div class="name">${name}</div></a>`;
+}
+
+function home() {
+  app.innerHTML = `${crumbs(HOME_TRAIL)}<div class="grid">${tile('#/folder/root', '💾', 'My Drive')}${tile('#/drives', '🏢', 'Shared drives')}${tile('#/shared', '👥', 'Shared with me')}</div>`;
+}
+
+async function drives() {
+  app.innerHTML = '<div class="center">Loading…</div>';
+  const items = await listSharedDrives();
+  const nav = crumbs({ rootName: 'Home', rootHref: '#/', chain: [] }, 'Shared drives');
+  app.innerHTML = items.length ? `${nav}<div class="grid">${items.map(card).join('')}</div>` : `${nav}<div class="center">You aren't a member of any shared drives.</div>`;
 }
 
 async function opened(ids: string[]) {
   app.innerHTML = '<div class="center">Loading…</div>';
   const { videos, skipped } = await getVideos(ids);
-  const nav = `<nav class="crumbs" aria-label="Breadcrumb"><a href="#/">My Drive</a><span class="sep">/</span><span aria-current="page">Opened files (${videos.length})</span></nav>`;
+  const nav = crumbs(HOME_TRAIL, `Opened files (${videos.length})`);
   const note = skipped ? `<div class="crumbs">${skipped} selected item${skipped > 1 ? 's were' : ' was'} skipped (not a video or not accessible).</div>` : '';
   app.innerHTML = videos.length ? `${nav}${note}<div class="grid">${videos.map(card).join('')}</div>` : `${nav}<div class="center">None of the selected files are videos.</div>`;
 }
 
 async function browse(folderId: string, q = '') {
   app.innerHTML = '<div class="center">Loading…</div>';
-  const [items, chain] = await Promise.all([list(folderId, q), q ? Promise.resolve([]) : ancestors(folderId).catch(() => [])]);
-  const nav = crumbs(chain, q ? `Search: “${q}”` : '');
+  const [items, trail] = await Promise.all([list(folderId, q), q ? Promise.resolve(HOME_TRAIL) : ancestors(folderId).catch(() => HOME_TRAIL)]);
+  const nav = crumbs(trail, q ? `Search: “${q}”` : '');
   if (!items.length) { app.innerHTML = `${nav}<div class="center">No videos or folders here.</div>`; return; }
   app.innerHTML = `${nav}<div class="grid">${items.map(card).join('')}</div>`;
 }
@@ -117,8 +138,8 @@ async function watch(id: string) {
   const f = await getFile(id);
   await getToken();
   await swReady;
-  const chain = f.parents?.[0] ? await ancestors(f.parents[0]).catch(() => []) : [];
-  app.innerHTML = `${crumbs(chain, f.name)}<video id="v" controls autoplay playsinline></video>
+  const trail = f.parents?.[0] ? await ancestors(f.parents[0]).catch(() => HOME_TRAIL) : { rootName: 'Shared with me', rootHref: '#/shared', chain: [] };
+  app.innerHTML = `${crumbs(trail, f.name)}<video id="v" controls autoplay playsinline></video>
     <div class="title">${esc(f.name)}</div>
     <div class="tools"><a href="javascript:history.back()" style="color:var(--acc)">← Back</a>
       Speed <select id="spd">${[0.5, 0.75, 1, 1.25, 1.5, 2].map((s) => `<option ${s === 1 ? 'selected' : ''}>${s}</option>`).join('')}</select>
@@ -163,5 +184,14 @@ try {
 
 window.addEventListener('hashchange', route);
 renderAuth();
-route();
-if (MOCK) authBtn.click(); // auto sign-in for tests
+(async () => {
+  if (MOCK) { await signIn(); return onSignedIn(); } // auto sign-in for tests
+  // Refresh / return visit: reuse the saved token, or try a silent sign-in, before asking the user to click.
+  let ok = !!currentToken();
+  if (!ok && hadSignedIn()) {
+    app.innerHTML = '<div class="center">Signing in…</div>';
+    ok = await trySilent();
+  }
+  if (ok) await onSignedIn();
+  else route();
+})();

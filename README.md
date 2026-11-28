@@ -7,7 +7,7 @@ forwards `Range`, so a plain `<video>` can stream and seek.
 ## Privacy & security
 - No backend: the browser talks only to Google (sign-in + Drive API). The host serves static files and sees nothing.
 - Read-only scope (`drive.readonly`): the app cannot modify, delete or share your files.
-- The access token is kept in memory only (never written to storage) and expires after ~1 hour.
+- The access token is kept in this tab's `sessionStorage` (cleared when the tab closes) so a refresh doesn't sign you out. It expires after ~1 hour; the app then tries a silent re-sign-in.
 - No client secret is used or needed; the OAuth client ID is public by design.
 - Watch progress is stored in this browser's `localStorage` only.
 
