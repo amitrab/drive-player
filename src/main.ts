@@ -65,8 +65,7 @@ search.oninput = () => {
 
 async function route() {
   if (!currentToken()) {
-    app.innerHTML = `<div class="center">Sign in to browse and play videos from your Google Drive.</div>
-    <div class="note">🔒 Private and read-only. Your videos stay between you and Google — no server, no tracking.</div>`;
+    app.innerHTML = `<div class="center">Sign in to browse and play videos from your Google Drive.</div>`;
     return;
   }
   const [, kind, arg = ''] = location.hash.split('/');
