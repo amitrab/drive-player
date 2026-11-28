@@ -26,3 +26,6 @@ video { width:100%; max-height:80vh; background:#000; border-radius:10px; }
 .tools { display:flex; gap:8px; align-items:center; color:var(--mut); margin-top:8px; flex-wrap:wrap; }
 select { background:var(--card); color:var(--fg); border:1px solid #2a2f3d; border-radius:6px; padding:4px; }
 footer { text-align:center; color:var(--mut); font-size:12px; padding:24px 16px; }
+.sortbar { display:flex; gap:10px; align-items:center; justify-content:flex-end; color:var(--mut); margin:-4px 0 12px; font-size:13px; }
+.sortbar button { padding:5px 10px; font-weight:500; }
+.meta { color:var(--mut); font-size:12px; margin-top:2px; }

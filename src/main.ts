@@ -21,6 +21,49 @@ const progKey = (id: string) => 'p:' + id;
 const getProg = (id: string): Prog | null => { try { return JSON.parse(localStorage.getItem(progKey(id)) || 'null'); } catch { return null; } };
 const setProg = (id: string, p: Prog) => { try { localStorage.setItem(progKey(id), JSON.stringify(p)); } catch {} };
 
+// ---- sorting (client-side; remembered in localStorage) ----
+type SortKey = 'name' | 'date';
+type Dir = 'asc' | 'desc';
+let sortKey: SortKey = 'name';
+let sortDir: Dir = 'asc';
+try {
+  const saved = JSON.parse(localStorage.getItem('sort') || 'null');
+  if (saved && (saved.key === 'name' || saved.key === 'date') && (saved.dir === 'asc' || saved.dir === 'desc')) { sortKey = saved.key; sortDir = saved.dir; }
+} catch {}
+const saveSort = () => { try { localStorage.setItem('sort', JSON.stringify({ key: sortKey, dir: sortDir })); } catch {} };
+
+const fmtDate = (iso?: string) =>
+  iso ? new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '';
+
+/** Folders first, then videos; each group ordered by the current sort. Items without a date sort last. */
+function sorted(items: DriveItem[]): DriveItem[] {
+  const sign = sortDir === 'asc' ? 1 : -1;
+  const byName = (a: DriveItem, b: DriveItem) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+  const byDate = (a: DriveItem, b: DriveItem) => {
+    if (!a.modifiedTime || !b.modifiedTime) return a.modifiedTime ? -1 : b.modifiedTime ? 1 : byName(a, b);
+    return Date.parse(a.modifiedTime) - Date.parse(b.modifiedTime) || byName(a, b);
+  };
+  const cmp = sortKey === 'name' ? byName : byDate;
+  const isF = (i: DriveItem) => (i.mimeType === FOLDER ? 0 : 1);
+  return [...items].sort((a, b) => isF(a) - isF(b) || (sortKey === 'date' && (!a.modifiedTime || !b.modifiedTime) ? cmp(a, b) : sign * cmp(a, b)));
+}
+
+function sortBar(): string {
+  const o = (v: SortKey, label: string) => `<option value="${v}" ${sortKey === v ? 'selected' : ''}>${label}</option>`;
+  const dirLabel = sortKey === 'name' ? (sortDir === 'asc' ? 'A → Z' : 'Z → A') : sortDir === 'asc' ? 'Oldest first' : 'Newest first';
+  return `<div class="sortbar"><label>Sort <select id="sk">${o('name', 'Name')}${o('date', 'Date modified')}</select></label><button id="sd" class="ghost" title="Toggle direction">${sortDir === 'asc' ? '↑' : '↓'} ${dirLabel}</button></div>`;
+}
+
+/** Render a grid with the sort bar; re-renders in place when the sort changes. */
+function showItems(nav: string, items: DriveItem[], extra = '') {
+  const draw = () => {
+    app.innerHTML = `${nav}${extra}${sortBar()}<div class="grid">${sorted(items).map(card).join('')}</div>`;
+    (document.getElementById('sk') as HTMLSelectElement).onchange = (e) => { sortKey = (e.target as HTMLSelectElement).value as SortKey; saveSort(); draw(); };
+    (document.getElementById('sd') as HTMLButtonElement).onclick = () => { sortDir = sortDir === 'asc' ? 'desc' : 'asc'; saveSort(); draw(); };
+  };
+  draw();
+}
+
 let swReady: Promise<void> | null = null;
 let refreshTimer: number | undefined;
 
@@ -105,7 +148,8 @@ async function drives() {
   app.innerHTML = '<div class="center">Loading…</div>';
   const items = await listSharedDrives();
   const nav = crumbs({ rootName: 'Home', rootHref: '#/', chain: [] }, 'Shared drives');
-  app.innerHTML = items.length ? `${nav}<div class="grid">${items.map(card).join('')}</div>` : `${nav}<div class="center">You aren't a member of any shared drives.</div>`;
+  if (!items.length) { app.innerHTML = `${nav}<div class="center">You aren't a member of any shared drives.</div>`; return; }
+  showItems(nav, items);
 }
 
 async function opened(ids: string[]) {
@@ -113,7 +157,8 @@ async function opened(ids: string[]) {
   const { videos, skipped } = await getVideos(ids);
   const nav = crumbs(HOME_TRAIL, `Opened files (${videos.length})`);
   const note = skipped ? `<div class="crumbs">${skipped} selected item${skipped > 1 ? 's were' : ' was'} skipped (not a video or not accessible).</div>` : '';
-  app.innerHTML = videos.length ? `${nav}${note}<div class="grid">${videos.map(card).join('')}</div>` : `${nav}<div class="center">None of the selected files are videos.</div>`;
+  if (!videos.length) { app.innerHTML = `${nav}<div class="center">None of the selected files are videos.</div>`; return; }
+  showItems(nav, videos, note);
 }
 
 async function browse(folderId: string, q = '') {
@@ -121,17 +166,19 @@ async function browse(folderId: string, q = '') {
   const [items, trail] = await Promise.all([list(folderId, q), q ? Promise.resolve(HOME_TRAIL) : ancestors(folderId).catch(() => HOME_TRAIL)]);
   const nav = crumbs(trail, q ? `Search: “${q}”` : '');
   if (!items.length) { app.innerHTML = `${nav}<div class="center">No videos or folders here.</div>`; return; }
-  app.innerHTML = `${nav}<div class="grid">${items.map(card).join('')}</div>`;
+  showItems(nav, items);
 }
 
 function card(it: DriveItem) {
   if (it.mimeType === FOLDER)
-    return `<a class="card" href="#/folder/${encodeURIComponent(it.id)}"><div class="thumb">📁</div><div class="name">${esc(it.name)}</div></a>`;
+    return `<a class="card" href="#/folder/${encodeURIComponent(it.id)}"><div class="thumb">📁</div><div class="name">${esc(it.name)}${dateLine(it)}</div></a>`;
   const p = getProg(it.id);
   const pct = p && p.d ? Math.min(100, (p.t / p.d) * 100) : 0;
   const thumb = it.thumbnailLink ? `background-image:url('${esc(it.thumbnailLink)}')` : '';
-  return `<a class="card" href="#/watch/${encodeURIComponent(it.id)}"><div class="thumb" style="${thumb}">${it.thumbnailLink ? '' : '🎞️'}<span class="dur">${fmt(it.videoMediaMetadata?.durationMillis)}</span>${pct ? `<div class="bar" style="width:${pct}%"></div>` : ''}</div><div class="name">${esc(it.name)}</div></a>`;
+  return `<a class="card" href="#/watch/${encodeURIComponent(it.id)}"><div class="thumb" style="${thumb}">${it.thumbnailLink ? '' : '🎞️'}<span class="dur">${fmt(it.videoMediaMetadata?.durationMillis)}</span>${pct ? `<div class="bar" style="width:${pct}%"></div>` : ''}</div><div class="name">${esc(it.name)}${dateLine(it)}</div></a>`;
 }
+
+const dateLine = (it: DriveItem) => (it.modifiedTime ? `<div class="meta">${esc(fmtDate(it.modifiedTime))}</div>` : '');
 
 async function watch(id: string) {
   app.innerHTML = '<div class="center">Loading…</div>';

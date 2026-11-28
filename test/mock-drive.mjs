@@ -7,8 +7,11 @@ import { fileURLToPath } from 'node:url';
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'media');
 const FOLDER = 'application/vnd.google-apps.folder';
 const files = {
-  f1: { id: 'f1', name: 'sample.mp4', mimeType: 'video/mp4', parent: 'root', file: 'sample.mp4' },
-  d1: { id: 'd1', name: 'Trips', mimeType: FOLDER, parent: 'root' },
+  f1: { id: 'f1', name: 'sample.mp4', mimeType: 'video/mp4', parent: 'root', file: 'sample.mp4', modifiedTime: '2026-01-10T12:00:00Z' },
+  f5: { id: 'f5', name: 'zeta.mp4', mimeType: 'video/mp4', parent: 'root', file: 'sample.mp4', modifiedTime: '2025-12-01T12:00:00Z' },
+  f6: { id: 'f6', name: 'alpha 10.mp4', mimeType: 'video/mp4', parent: 'root', file: 'sample.mp4', modifiedTime: '2026-06-01T12:00:00Z' },
+  f7: { id: 'f7', name: 'alpha 2.mp4', mimeType: 'video/mp4', parent: 'root', file: 'sample.mp4' },
+  d1: { id: 'd1', name: 'Trips', mimeType: FOLDER, parent: 'root', modifiedTime: '2026-03-05T12:00:00Z' },
   f2: { id: 'f2', name: 'beach.mp4', mimeType: 'video/mp4', parent: 'd1', file: 'Trips/beach.mp4' },
   // shared drive "Team Videos" (its id doubles as its root folder id) with a subfolder and a video
   sd1: { id: 'sd1', name: 'Team Videos', mimeType: FOLDER, driveId: 'sd1' },
@@ -45,7 +48,7 @@ http.createServer((req, res) => {
   const f = files[m[1]];
   if (m[1] === 'root') { res.writeHead(200, cors); return res.end(JSON.stringify({ id: 'root', name: 'My Drive' })); }
   if (!f) { res.writeHead(404, cors); return res.end('{}'); }
-  if (u.searchParams.get('alt') !== 'media') { res.writeHead(200, cors); return res.end(JSON.stringify({ id: f.id, name: f.name, mimeType: f.mimeType, size: f.file ? String(fs.statSync(path.join(dir, f.file)).size) : undefined, parents: f.parent ? [f.parent] : undefined, driveId: f.driveId, videoMediaMetadata: { durationMillis: '20000' } })); }
+  if (u.searchParams.get('alt') !== 'media') { res.writeHead(200, cors); return res.end(JSON.stringify({ id: f.id, name: f.name, mimeType: f.mimeType, size: f.file ? String(fs.statSync(path.join(dir, f.file)).size) : undefined, parents: f.parent ? [f.parent] : undefined, driveId: f.driveId, modifiedTime: f.modifiedTime, videoMediaMetadata: { durationMillis: '20000' } })); }
   const p = path.join(dir, f.file), size = fs.statSync(p).size;
   const r = req.headers.range?.match(/bytes=(\d*)-(\d*)/);
   const start = r && r[1] ? +r[1] : 0, end = r && r[2] ? Math.min(+r[2], size - 1) : size - 1;

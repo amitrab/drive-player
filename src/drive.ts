@@ -8,6 +8,7 @@ export interface DriveItem {
   size?: string;
   parents?: string[];
   driveId?: string;
+  modifiedTime?: string;
   thumbnailLink?: string;
   videoMediaMetadata?: { durationMillis?: string; width?: number; height?: number };
 }
@@ -15,7 +16,7 @@ export interface DriveItem {
 export const FOLDER = 'application/vnd.google-apps.folder';
 /** Virtual folder id for "Shared with me". */
 export const SHARED = 'shared-with-me';
-const FIELDS = 'nextPageToken,files(id,name,mimeType,size,thumbnailLink,videoMediaMetadata)';
+const FIELDS = 'nextPageToken,files(id,name,mimeType,size,modifiedTime,thumbnailLink,videoMediaMetadata)';
 
 async function api<T>(path: string, params: Record<string, string>): Promise<T> {
   const url = `${DRIVE_API}${path}?${new URLSearchParams(params)}`;
@@ -97,7 +98,7 @@ export async function ancestors(id: string): Promise<Trail> {
 export async function getVideos(ids: string[]): Promise<{ videos: DriveItem[]; skipped: number }> {
   const res = await Promise.all(
     ids.map((id) =>
-      api<DriveItem>(`/files/${encodeURIComponent(id)}`, { fields: 'id,name,mimeType,size,thumbnailLink,videoMediaMetadata', supportsAllDrives: 'true' }).catch(() => null),
+      api<DriveItem>(`/files/${encodeURIComponent(id)}`, { fields: 'id,name,mimeType,size,modifiedTime,thumbnailLink,videoMediaMetadata', supportsAllDrives: 'true' }).catch(() => null),
     ),
   );
   const videos = res.filter((f): f is DriveItem => !!f && f.mimeType.startsWith('video/'));
