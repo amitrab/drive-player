@@ -29,3 +29,4 @@ footer { text-align:center; color:var(--mut); font-size:12px; padding:24px 16px;
 .sortbar { display:flex; gap:10px; align-items:center; justify-content:flex-end; color:var(--mut); margin:-4px 0 12px; font-size:13px; }
 .sortbar button { padding:5px 10px; font-weight:500; }
 .meta { color:var(--mut); font-size:12px; margin-top:2px; }
+footer a { color:var(--mut); }

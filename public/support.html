@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Support — Drive Player</title>
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<style>
+:root{--bg:#fff;--fg:#1b1f27;--mut:#5b6475;--acc:#1a5fd0;--line:#e3e6ec}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--fg:#e8eaf0;--mut:#9aa3b5;--acc:#6ea8fe;--line:#232733}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:760px;margin:0 auto;padding:32px 20px 64px}
+h1{font-size:28px;margin:0 0 4px}h2{font-size:19px;margin:32px 0 8px}
+p,li{color:var(--fg)}.mut{color:var(--mut);font-size:14px}
+a{color:var(--acc)}code{background:var(--line);padding:1px 6px;border-radius:4px;font-size:.92em}
+nav{padding:14px 20px;border-bottom:1px solid var(--line)}nav a{text-decoration:none;font-weight:600}
+</style>
+</head>
+<body>
+<nav><a href="./">▶ Drive Player</a></nav>
+<main>
+<h1>Support</h1>
+<p class="mut">Help for Drive Player, the Google Drive video player.</p>
+
+<h2>Get help</h2>
+<p>Found a bug or have a question? Open an issue at <a href="https://github.com/amitrab/drive-player/issues">github.com/amitrab/drive-player/issues</a>. Please include your browser and version, what you clicked, and the exact message shown (don’t share personal links or file contents).</p>
+
+<h2>Common problems</h2>
+
+<h2>A video won’t play</h2>
+<ul>
+<li><strong>“Your browser can’t play this video format”</strong> — browsers can’t decode every format (for example <code>.mkv</code> or HEVC/H.265 videos). Use the “Open in Google Drive” link shown under the player, or try a different browser such as Safari for HEVC.</li>
+<li><strong>“Your session expired”</strong> — click <em>Sign in with Google</em> again. Sign-in tokens last about an hour.</li>
+<li><strong>“Drive won’t let this app read the file”</strong> — you may not have permission to view the file, or it was removed. Check that you can open it in Drive.</li>
+<li>After an update, hard-refresh the page (Ctrl/Cmd + Shift + R) so your browser loads the latest version.</li>
+</ul>
+
+<h2>Sign-in problems</h2>
+<ul>
+<li>If Google shows an “unverified app” warning, choose <em>Advanced</em> and continue if you trust the app.</li>
+<li>If your browser blocks the sign-in popup, allow popups for this site and try again.</li>
+<li>If you see “access blocked” or “origin mismatch”, tell us via an issue with the exact text.</li>
+</ul>
+
+<h2>Videos or folders are missing</h2>
+<ul>
+<li>The app only lists video files and folders. Other file types are hidden.</li>
+<li>Shared drives appear under <em>Shared drives</em>; files others shared with you appear under <em>Shared with me</em>. You can also use the search box.</li>
+</ul>
+
+<h2>Open with from Google Drive</h2>
+<p>Right-click a video in Drive → <em>Open with</em> → <em>Drive Player</em>. If you select several videos, they open together as a folder you can choose from.</p>
+
+<h2>Remove the app’s access</h2>
+<p>Click <em>Sign out</em> in the app, and remove access at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>. To clear saved playback progress, clear this site’s data in your browser settings.</p>
+
+<p class="mut"><a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Service</a> · <a href="./">Back to the app</a></p>
+</main>
+</body>
+</html>
