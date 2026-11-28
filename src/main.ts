@@ -66,7 +66,7 @@ search.oninput = () => {
 async function route() {
   if (!currentToken()) {
     app.innerHTML = `<div class="center">Sign in to browse and play videos from your Google Drive.</div>
-    <div class="note">🔒 <b>Local-only &amp; read-only.</b> Your browser talks directly to Google — there is no server, and your files, token and watch history never go anywhere else. The app can only <i>view</i> your Drive (read-only access), and your sign-in token lives in memory and expires after an hour. Watch progress is stored only in this browser.</div>`;
+    <div class="note">🔒 Private and read-only. Your videos stay between you and Google — no server, no tracking.</div>`;
     return;
   }
   const [, kind, arg = ''] = location.hash.split('/');
