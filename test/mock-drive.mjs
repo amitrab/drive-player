@@ -35,8 +35,9 @@ http.createServer((req, res) => {
     return res.end(JSON.stringify({ files: items.map(({ parent, file, ...f }) => ({ ...f, videoMediaMetadata: { durationMillis: '20000' } })) }));
   }
   const f = files[m[1]];
+  if (m[1] === 'root') { res.writeHead(200, cors); return res.end(JSON.stringify({ id: 'root', name: 'My Drive' })); }
   if (!f) { res.writeHead(404, cors); return res.end('{}'); }
-  if (u.searchParams.get('alt') !== 'media') { res.writeHead(200, cors); return res.end(JSON.stringify({ id: f.id, name: f.name, mimeType: f.mimeType })); }
+  if (u.searchParams.get('alt') !== 'media') { res.writeHead(200, cors); return res.end(JSON.stringify({ id: f.id, name: f.name, mimeType: f.mimeType, parents: [f.parent] })); }
   const p = path.join(dir, f.file), size = fs.statSync(p).size;
   const r = req.headers.range?.match(/bytes=(\d*)-(\d*)/);
   const start = r && r[1] ? +r[1] : 0, end = r && r[2] ? Math.min(+r[2], size - 1) : size - 1;

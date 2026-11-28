@@ -1,6 +1,6 @@
 import { MOCK } from './config';
 import { currentToken, getToken, signIn, signOut } from './auth';
-import { FOLDER, getFile, list, type DriveItem } from './drive';
+import { ancestors, FOLDER, getFile, list, type Crumb, type DriveItem } from './drive';
 import { registerSW } from './sw-bridge';
 
 const app = document.getElementById('app')!;
@@ -65,7 +65,8 @@ search.oninput = () => {
 
 async function route() {
   if (!currentToken()) {
-    app.innerHTML = `<div class="center">Sign in to browse and play videos from your Google Drive.<br/>Nothing is uploaded anywhere — the player talks straight to Drive.</div>`;
+    app.innerHTML = `<div class="center">Sign in to browse and play videos from your Google Drive.</div>
+    <div class="note">🔒 <b>Local-only &amp; read-only.</b> Your browser talks directly to Google — there is no server, and your files, token and watch history never go anywhere else. The app can only <i>view</i> your Drive (read-only access), and your sign-in token lives in memory and expires after an hour. Watch progress is stored only in this browser.</div>`;
     return;
   }
   const [, kind, arg = ''] = location.hash.split('/');
@@ -76,12 +77,22 @@ async function route() {
   } catch (e) { showError(e); }
 }
 
+function crumbs(chain: Crumb[], tail = ''): string {
+  const parts = [`<a href="#/">My Drive</a>`];
+  chain.forEach((c, i) => {
+    parts.push(i === chain.length - 1 && !tail ? `<span aria-current="page">${esc(c.name)}</span>` : `<a href="#/folder/${encodeURIComponent(c.id)}">${esc(c.name)}</a>`);
+  });
+  if (tail) parts.push(`<span aria-current="page">${esc(tail)}</span>`);
+  if (!chain.length && !tail) parts[0] = '<span aria-current="page">My Drive</span>';
+  return `<nav class="crumbs" aria-label="Breadcrumb">${parts.join('<span class="sep">/</span>')}</nav>`;
+}
+
 async function browse(folderId: string, q = '') {
   app.innerHTML = '<div class="center">Loading…</div>';
-  const items = await list(folderId, q);
-  const title = q ? `Search: “${esc(q)}”` : folderId === 'root' ? 'My Drive' : 'Folder';
-  if (!items.length) { app.innerHTML = `<div class="crumbs">${title}</div><div class="center">No videos or folders here.</div>`; return; }
-  app.innerHTML = `<div class="crumbs">${folderId !== 'root' && !q ? '<a href="#/" style="color:var(--acc)">← My Drive</a> · ' : ''}${title}</div><div class="grid">${items.map(card).join('')}</div>`;
+  const [items, chain] = await Promise.all([list(folderId, q), q ? Promise.resolve([]) : ancestors(folderId).catch(() => [])]);
+  const nav = crumbs(chain, q ? `Search: “${q}”` : '');
+  if (!items.length) { app.innerHTML = `${nav}<div class="center">No videos or folders here.</div>`; return; }
+  app.innerHTML = `${nav}<div class="grid">${items.map(card).join('')}</div>`;
 }
 
 function card(it: DriveItem) {
@@ -98,7 +109,8 @@ async function watch(id: string) {
   const f = await getFile(id);
   await getToken();
   await swReady;
-  app.innerHTML = `<video id="v" controls autoplay playsinline></video>
+  const chain = f.parents?.[0] ? await ancestors(f.parents[0]).catch(() => []) : [];
+  app.innerHTML = `${crumbs(chain, f.name)}<video id="v" controls autoplay playsinline></video>
     <div class="title">${esc(f.name)}</div>
     <div class="tools"><a href="javascript:history.back()" style="color:var(--acc)">← Back</a>
       Speed <select id="spd">${[0.5, 0.75, 1, 1.25, 1.5, 2].map((s) => `<option ${s === 1 ? 'selected' : ''}>${s}</option>`).join('')}</select>

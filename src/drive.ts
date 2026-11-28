@@ -6,6 +6,7 @@ export interface DriveItem {
   name: string;
   mimeType: string;
   size?: string;
+  parents?: string[];
   thumbnailLink?: string;
   videoMediaMetadata?: { durationMillis?: string; width?: number; height?: number };
 }
@@ -47,5 +48,29 @@ export async function list(folderId: string, search = ''): Promise<DriveItem[]> 
 }
 
 export async function getFile(id: string): Promise<DriveItem> {
-  return api<DriveItem>(`/files/${encodeURIComponent(id)}`, { fields: 'id,name,mimeType,size', supportsAllDrives: 'true' });
+  return api<DriveItem>(`/files/${encodeURIComponent(id)}`, { fields: 'id,name,mimeType,size,parents', supportsAllDrives: 'true' });
+}
+
+export interface Crumb { id: string; name: string }
+const meta = new Map<string, DriveItem>();
+let rootId: string | null = null;
+
+async function cached(id: string): Promise<DriveItem> {
+  let m = meta.get(id);
+  if (!m) { m = await getFile(id); meta.set(id, m); }
+  return m;
+}
+
+/** Folder chain from My Drive down to `id` (excluding My Drive itself). Stops early for shared items with no visible parent. */
+export async function ancestors(id: string): Promise<Crumb[]> {
+  if (id === 'root') return [];
+  rootId ??= (await getFile('root')).id;
+  const chain: Crumb[] = [];
+  let cur: string | undefined = id;
+  for (let i = 0; cur && cur !== rootId && cur !== 'root' && i < 20; i++) {
+    const m = await cached(cur);
+    chain.unshift({ id: m.id, name: m.name });
+    cur = m.parents?.[0];
+  }
+  return chain;
 }

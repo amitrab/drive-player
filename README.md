@@ -4,6 +4,13 @@ Static (no backend) video player for Google Drive. Google Identity Services give
 short-lived token; a service worker (`public/sw.js`) adds it to `/stream/<fileId>` requests and
 forwards `Range`, so a plain `<video>` can stream and seek.
 
+## Privacy & security
+- No backend: the browser talks only to Google (sign-in + Drive API). The host serves static files and sees nothing.
+- Read-only scope (`drive.readonly`): the app cannot modify, delete or share your files.
+- The access token is kept in memory only (never written to storage) and expires after ~1 hour.
+- No client secret is used or needed; the OAuth client ID is public by design.
+- Watch progress is stored in this browser's `localStorage` only.
+
 ## Setup
 1. Google Cloud: enable Drive API, create an OAuth client (Web application), add
    `http://localhost:5173` (and your deployed origin) as an authorized JavaScript origin.
