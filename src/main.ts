@@ -154,8 +154,16 @@ async function watch(id: string) {
   v.addEventListener('timeupdate', () => {
     if (Date.now() - last > 2000 && v.duration) { last = Date.now(); setProg(id, { t: v.currentTime, d: v.duration }); }
   });
-  v.addEventListener('error', () => {
-    document.getElementById('verr')!.textContent = 'Could not play this file in the browser (unsupported format or expired session).';
+  v.addEventListener('error', async () => {
+    const box = document.getElementById('verr')!;
+    // Probe the stream to tell "can't read the file" apart from "browser can't decode it".
+    let status = 0;
+    try { status = (await fetch(v.src, { headers: { Range: 'bytes=0-0' } })).status; } catch {}
+    const open = `<a href="https://drive.google.com/file/d/${encodeURIComponent(id)}/view" target="_blank" rel="noopener" style="color:var(--acc)">Open in Google Drive</a>`;
+    if (status === 401) box.innerHTML = 'Your session expired. Click “Sign in with Google” again.';
+    else if (status === 403 || status === 404) box.innerHTML = `Drive won't let this app read the file (HTTP ${status}). ${open}`;
+    else if (status === 206 || status === 200) box.innerHTML = `Your browser can't play this video format (common with .mkv or HEVC/H.265). ${open}`;
+    else box.innerHTML = `Couldn't load the video (${status || 'network error'}). Try reloading. ${open}`;
   });
   (document.getElementById('spd') as HTMLSelectElement).onchange = (e) => { v.playbackRate = Number((e.target as HTMLSelectElement).value); };
 }

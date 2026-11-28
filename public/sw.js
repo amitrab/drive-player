@@ -37,23 +37,56 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(stream(event.request, decodeURIComponent(m[1])));
 });
 
+const metaCache = new Map(); // id -> { size, type }
+
+// googleapis.com does not expose Content-Range / Accept-Ranges to scripts (CORS), so we get the
+// file size from metadata and construct Content-Range ourselves.
+async function getMeta(id, c) {
+  if (metaCache.has(id)) return metaCache.get(id);
+  const r = await fetch(
+    `${c.api}/files/${encodeURIComponent(id)}?fields=size,mimeType&supportsAllDrives=true`,
+    { headers: { Authorization: 'Bearer ' + c.token } },
+  );
+  if (!r.ok) return { error: r.status };
+  const j = await r.json();
+  const meta = { size: Number(j.size), type: j.mimeType || 'video/mp4' };
+  if (!Number.isFinite(meta.size)) return { error: 415 };
+  metaCache.set(id, meta);
+  return meta;
+}
+
 async function stream(req, id) {
   const c = await getConfig();
   if (!c || !c.token) return new Response('Not signed in', { status: 401 });
-  const headers = { Authorization: 'Bearer ' + c.token };
-  const range = req.headers.get('range');
-  if (range) headers.Range = range;
+  const meta = await getMeta(id, c);
+  if (meta.error) {
+    if (meta.error === 401) cfg = null; // token expired; page will refresh
+    return new Response('Drive error ' + meta.error, { status: meta.error });
+  }
+  const { size, type } = meta;
+
+  const m = /bytes=(\d*)-(\d*)/.exec(req.headers.get('range') || '');
+  let start = m && m[1] !== '' ? Number(m[1]) : 0;
+  let end = m && m[2] !== '' ? Math.min(Number(m[2]), size - 1) : size - 1;
+  if (m && m[1] === '' && m[2] !== '') { start = Math.max(0, size - Number(m[2])); end = size - 1; } // suffix range
+  if (start >= size || start > end) {
+    return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } });
+  }
+
   const upstream = await fetch(
     `${c.api}/files/${encodeURIComponent(id)}?alt=media&supportsAllDrives=true`,
-    { headers },
+    { headers: { Authorization: 'Bearer ' + c.token, Range: `bytes=${start}-${end}` } },
   );
-  if (upstream.status === 401) cfg = null; // token expired; page will refresh
-  // Rebuild response so media element gets clean, same-origin headers.
-  const out = new Headers();
-  for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges']) {
-    const v = upstream.headers.get(h);
-    if (v) out.set(h, v);
+  if (upstream.status === 401) cfg = null;
+  if (!upstream.ok) return new Response('Drive error ' + upstream.status, { status: upstream.status });
+
+  const headers = { 'Content-Type': type, 'Accept-Ranges': 'bytes' };
+  if (upstream.status === 206) {
+    headers['Content-Range'] = `bytes ${start}-${end}/${size}`;
+    headers['Content-Length'] = String(end - start + 1);
+    return new Response(upstream.body, { status: 206, headers });
   }
-  if (!out.has('accept-ranges')) out.set('accept-ranges', 'bytes');
-  return new Response(upstream.body, { status: upstream.status, headers: out });
+  // Upstream ignored Range and sent the whole file: serve it as-is (no seeking).
+  headers['Content-Length'] = String(size);
+  return new Response(upstream.body, { status: 200, headers });
 }

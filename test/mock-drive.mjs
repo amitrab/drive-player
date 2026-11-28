@@ -21,7 +21,7 @@ export const log = [];
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'Authorization, Range',
-  'Access-Control-Expose-Headers': 'Content-Range, Accept-Ranges, Content-Length',
+  'Access-Control-Expose-Headers': 'Content-Length' // matches googleapis.com: Content-Range is NOT exposed,
 };
 http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
@@ -45,7 +45,7 @@ http.createServer((req, res) => {
   const f = files[m[1]];
   if (m[1] === 'root') { res.writeHead(200, cors); return res.end(JSON.stringify({ id: 'root', name: 'My Drive' })); }
   if (!f) { res.writeHead(404, cors); return res.end('{}'); }
-  if (u.searchParams.get('alt') !== 'media') { res.writeHead(200, cors); return res.end(JSON.stringify({ id: f.id, name: f.name, mimeType: f.mimeType, parents: f.parent ? [f.parent] : undefined, driveId: f.driveId, videoMediaMetadata: { durationMillis: '20000' } })); }
+  if (u.searchParams.get('alt') !== 'media') { res.writeHead(200, cors); return res.end(JSON.stringify({ id: f.id, name: f.name, mimeType: f.mimeType, size: f.file ? String(fs.statSync(path.join(dir, f.file)).size) : undefined, parents: f.parent ? [f.parent] : undefined, driveId: f.driveId, videoMediaMetadata: { durationMillis: '20000' } })); }
   const p = path.join(dir, f.file), size = fs.statSync(p).size;
   const r = req.headers.range?.match(/bytes=(\d*)-(\d*)/);
   const start = r && r[1] ? +r[1] : 0, end = r && r[2] ? Math.min(+r[2], size - 1) : size - 1;
