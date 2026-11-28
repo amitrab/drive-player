@@ -7,3 +7,5 @@ dist
 .env
 .env.*
 !.env.example
+test/media/demo.mp4
+test/media/thumbs/

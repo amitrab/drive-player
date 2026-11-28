@@ -24,3 +24,8 @@ and add `https://<user>.github.io` as an authorized JavaScript origin on the OAu
 
 ## Test without Google
 `npm run mock` then open `http://localhost:5173/?mock` — uses a fake Drive server with sample videos.
+
+## Store listing assets (`store/`)
+Icons, the 220×140 card banner and 1280×800 screenshots for the Google Workspace Marketplace listing.
+Screenshots use generated demo data, never real Drive content:
+`./test/make-demo-media.sh && SHOTS=1 npm run mock`, then open `http://localhost:5173/?mock`.
