@@ -77,8 +77,23 @@ function renderAuth() {
 
 authBtn.onclick = async () => {
   if (currentToken()) { signOut(); renderAuth(); location.hash = '#/'; return route(); }
-  try { await signIn(); await onSignedIn(); } catch (e) { showError(e); }
+  try { await signIn(); await onSignedIn(); } catch (e) { signInFailed(e); }
 };
+
+const SIGNIN_ERRORS: Record<string, string> = {
+  popup_closed: 'Sign-in was cancelled.',
+  popup_failed_to_open: 'Your browser blocked the sign-in popup. Allow popups for this site and try again.',
+  access_denied: 'Access was not granted. Sign in again and approve read-only access to continue.',
+};
+
+/** Back to the signed-out screen (with its button) plus a friendly reason. */
+async function signInFailed(e: unknown) {
+  const raw = e instanceof Error ? e.message : String(e);
+  await route();
+  const box = document.querySelector('#app .center');
+  if (box) box.insertAdjacentHTML('afterbegin', `<div class="err" style="margin-bottom:12px">${esc(SIGNIN_ERRORS[raw] ?? raw)}</div>`);
+  else showError(e);
+}
 
 async function onSignedIn() {
   swReady ??= registerSW();
@@ -109,7 +124,8 @@ search.oninput = () => {
 
 async function route() {
   if (!currentToken()) {
-    app.innerHTML = `<div class="center">Sign in to browse and play videos from your Google Drive.</div>`;
+    app.innerHTML = `<div class="center">Sign in to browse and play videos from your Google Drive.<br><button id="cta" class="cta">Sign in with Google</button></div>`;
+    document.getElementById('cta')!.onclick = () => authBtn.click();
     return;
   }
   const [, kind, arg = ''] = location.hash.split('/');
@@ -187,11 +203,15 @@ async function watch(id: string) {
   await swReady;
   const trail = f.parents?.[0] ? await ancestors(f.parents[0]).catch(() => HOME_TRAIL) : { rootName: 'Shared with me', rootHref: '#/shared', chain: [] };
   app.innerHTML = `${crumbs(trail, f.name)}<video id="v" controls autoplay playsinline></video>
-    <div class="title">${esc(f.name)}</div>
-    <div class="tools"><a href="javascript:history.back()" style="color:var(--acc)">← Back</a>
-      Speed <select id="spd">${[0.5, 0.75, 1, 1.25, 1.5, 2].map((s) => `<option ${s === 1 ? 'selected' : ''}>${s}</option>`).join('')}</select>
-      <span>Space play · ←/→ ±10s · F fullscreen · M mute</span></div>
-    <div id="verr" class="err"></div>`;
+    <div class="below">
+      <h1 class="title">${esc(f.name)}</h1>
+      <div class="tools">
+        <a class="btn" href="javascript:history.back()">← Back</a>
+        <label class="spd">Speed <select id="spd">${[0.5, 0.75, 1, 1.25, 1.5, 2].map((s) => `<option ${s === 1 ? 'selected' : ''}>${s}×</option>`).join('')}</select></label>
+      </div>
+      <div class="hint">Space play · ←/→ ±10s · F fullscreen · M mute</div>
+      <div id="verr" class="err"></div>
+    </div>`;
   const v = document.getElementById('v') as HTMLVideoElement;
   const base = import.meta.env.BASE_URL;
   v.src = `${base}stream/${encodeURIComponent(id)}`;
@@ -212,7 +232,7 @@ async function watch(id: string) {
     else if (status === 206 || status === 200) box.innerHTML = `Your browser can't play this video format (common with .mkv or HEVC/H.265). ${open}`;
     else box.innerHTML = `Couldn't load the video (${status || 'network error'}). Try reloading. ${open}`;
   });
-  (document.getElementById('spd') as HTMLSelectElement).onchange = (e) => { v.playbackRate = Number((e.target as HTMLSelectElement).value); };
+  (document.getElementById('spd') as HTMLSelectElement).onchange = (e) => { v.playbackRate = parseFloat((e.target as HTMLSelectElement).value); };
 }
 
 document.addEventListener('keydown', (e) => {
