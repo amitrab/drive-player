@@ -1,6 +1,6 @@
 import { MOCK } from './config';
 import { currentToken, getToken, signIn, signOut } from './auth';
-import { ancestors, FOLDER, getFile, list, type Crumb, type DriveItem } from './drive';
+import { ancestors, FOLDER, getFile, getVideos, list, type Crumb, type DriveItem } from './drive';
 import { registerSW } from './sw-bridge';
 
 const app = document.getElementById('app')!;
@@ -71,6 +71,7 @@ async function route() {
   const [, kind, arg = ''] = location.hash.split('/');
   try {
     if (kind === 'watch') return await watch(decodeURIComponent(arg));
+    if (kind === 'opened') return await opened(arg.split(',').map(decodeURIComponent));
     if (kind === 'search') return await browse('root', decodeURIComponent(arg));
     return await browse(kind === 'folder' ? decodeURIComponent(arg) : 'root');
   } catch (e) { showError(e); }
@@ -84,6 +85,14 @@ function crumbs(chain: Crumb[], tail = ''): string {
   if (tail) parts.push(`<span aria-current="page">${esc(tail)}</span>`);
   if (!chain.length && !tail) parts[0] = '<span aria-current="page">My Drive</span>';
   return `<nav class="crumbs" aria-label="Breadcrumb">${parts.join('<span class="sep">/</span>')}</nav>`;
+}
+
+async function opened(ids: string[]) {
+  app.innerHTML = '<div class="center">Loading…</div>';
+  const { videos, skipped } = await getVideos(ids);
+  const nav = `<nav class="crumbs" aria-label="Breadcrumb"><a href="#/">My Drive</a><span class="sep">/</span><span aria-current="page">Opened files (${videos.length})</span></nav>`;
+  const note = skipped ? `<div class="crumbs">${skipped} selected item${skipped > 1 ? 's were' : ' was'} skipped (not a video or not accessible).</div>` : '';
+  app.innerHTML = videos.length ? `${nav}${note}<div class="grid">${videos.map(card).join('')}</div>` : `${nav}<div class="center">None of the selected files are videos.</div>`;
 }
 
 async function browse(folderId: string, q = '') {
@@ -143,11 +152,11 @@ document.addEventListener('keydown', (e) => {
 // Drive "Open with" passes ?state={"ids":["<fileId>"],"action":"open"}
 try {
   const st = new URLSearchParams(location.search).get('state');
-  const id = st && JSON.parse(st).ids?.[0];
-  if (id) {
+  const ids: string[] = (st && JSON.parse(st).ids) || [];
+  if (ids.length) {
     const u = new URL(location.href);
     u.searchParams.delete('state');
-    u.hash = '#/watch/' + encodeURIComponent(id);
+    u.hash = ids.length === 1 ? '#/watch/' + encodeURIComponent(ids[0]) : '#/opened/' + ids.map(encodeURIComponent).join(',');
     history.replaceState(null, '', u);
   }
 } catch {}

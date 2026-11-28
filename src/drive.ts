@@ -74,3 +74,14 @@ export async function ancestors(id: string): Promise<Crumb[]> {
   }
   return chain;
 }
+
+/** Videos among the given file IDs (used for Drive "Open with" multi-select). Non-videos and inaccessible files are skipped. */
+export async function getVideos(ids: string[]): Promise<{ videos: DriveItem[]; skipped: number }> {
+  const res = await Promise.all(
+    ids.map((id) =>
+      api<DriveItem>(`/files/${encodeURIComponent(id)}`, { fields: 'id,name,mimeType,size,thumbnailLink,videoMediaMetadata', supportsAllDrives: 'true' }).catch(() => null),
+    ),
+  );
+  const videos = res.filter((f): f is DriveItem => !!f && f.mimeType.startsWith('video/'));
+  return { videos, skipped: ids.length - videos.length };
+}
